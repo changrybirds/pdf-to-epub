@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+.venv/
+.epub-env/
+*.pdf
+*.epub
+*.report.json
+
+/local_profiles/
+.env*
+*.pem
+*.key

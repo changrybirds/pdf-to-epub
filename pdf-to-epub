@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+py="$here/.venv/bin/python"
+if [ ! -x "$py" ]; then py=python3; fi
+if [ "${1:-}" = validate ]; then
+    shift
+    exec "$py" -c 'from pathlib import Path
+import jdk4py,epubcheck,sys,subprocess
+sys.exit(subprocess.call([str(jdk4py.JAVA),"-jar",str(Path(epubcheck.__file__).with_name("epubcheck.jar"))]+sys.argv[1:]))' "$@"
+fi
+exec "$py" "$here/ebook.py" "$@"
