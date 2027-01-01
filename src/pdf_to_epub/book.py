@@ -14,6 +14,7 @@ from .navigation import nested_links, plain, printed_sections
 from .quality import coverage, validate_links
 from .render import events, render
 from .review import audit
+from .tables import companions
 
 CSS = """body{line-height:1.42;margin:4%}p{margin:0;text-indent:1.1em}
 h1,h2{text-align:center;margin:1.4em 0 .8em;font-weight:normal}
@@ -21,7 +22,7 @@ h1{font-size:1.55em}h2{font-size:1.14em}
 h1+p,h2+p,.line{text-indent:0}.line{margin:.35em 0}
 .entry{padding-left:1em;text-indent:-1em;margin:.25em 0}
 .quote{margin:.5em 5%;font-size:.93em}
-table{border-collapse:collapse;max-width:100%}td,th{padding:.25em;border:1px solid currentColor}img{display:block;max-width:100%;height:auto;margin:1em auto}"""
+.scroll{overflow-x:auto}caption,th{text-align:left}.table-note,.transcription{font-size:.94em} .transcription li{margin:.6em 0}table{border-collapse:collapse;max-width:100%}td,th{padding:.25em;border:1px solid currentColor}img{display:block;max-width:100%;height:auto;margin:1em auto}"""
 
 
 def xhtml(title, body):
@@ -165,7 +166,7 @@ def build(doc, pages, profile, info, path):
                 f"Printed contents mismatch: {set(actual) ^ set(expected)}"
             )
         info["printed_contents_verified"] = True
-    info.update(version="0.4.0", subheadings=sections)
+    info.update(version="0.5.0", subheadings=sections)
     rules = info.pop("line_break_rules")
     if len(info.get("line_breaks", [])) != len(rules):
         raise ValueError("A line break correction was missing or ambiguous")
@@ -178,6 +179,9 @@ def build(doc, pages, profile, info, path):
         toc,
         info,
     )
+    # Keep companion navigation out of the chapter text balance.
+    info["letter_balance"] = coverage(files, spine, " ".join(source))
+    extras = companions(files, labels, pages, info, xhtml)
     note_links(files, spine, info)
     if layout["line_spacing"] > 1.55 * layout["body_size"] and not edition:
         from .links import continue_across_notes
@@ -185,7 +189,13 @@ def build(doc, pages, profile, info, path):
         for key in spine:
             files[key] = continue_across_notes(files[key])
     audit(files, spine, info, allrows)
-    info["letter_balance"] = coverage(files, spine, " ".join(source))
+    if extras:
+        links += "<li><span>Searchable tables</span><ol>"
+        for filename in extras:
+            title_text = ET.fromstring(files[filename]).find(".//{*}title").text
+            links += f'<li><a href="{filename}">{esc(title_text)}</a></li>'
+        links += "</ol></li>"
+        spine.extend(extras)
     pages = "".join(
         f'<li><a href="s{a}.xhtml#p{n}">{esc(l)}</a></li>' for a, n, l in labels
     )
@@ -249,7 +259,8 @@ def build(doc, pages, profile, info, path):
         if z.testzip():
             raise ValueError("Archive corruption")
     info.update(
-        sections=len(spine),
+        sections=len(spine) - len(extras),
+        table_companions=len(extras),
         images=sum(k.startswith("fig") for k in files),
         page_markers=len(labels),
         checks=["XML parsing", "ZIP integrity", "page targets", "all internal targets"],

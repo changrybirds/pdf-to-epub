@@ -18,3 +18,9 @@ Set PDF_TO_EPUB_PROFILES to a new empty directory and pass --no-cache on both in
 Read the classification, title page, dominant spacing, indentation and Roman folios against the source. Check heading candidates against the actual hierarchy, including numbered subsections. Check dotted contents destinations, reference entries with hanging indents, recovered markers and gaps in the numbered notes. Check any unlinked symbol notes manually.
 
 Inspect the side-by-side examples and at least one chart and table when available. A grouped image preserves appearance at the expense of searchable labels. Look for clipped edges, detached notes, repeated labels or missing paths. Check any unexpectedly large changes in paragraph count, links, heading density, pagination, notes or text. Compare automation changes against the same PDFs and settings on the previous revision. Use synthetic fixtures in public tests and report any unresolved regressions. Review HTML embeds private book excerpts and must stay local.
+
+## Searchable tables
+
+Use the CLI's automatic table handling. Simple ruled grids can stay inline. Complex table images should have a link to a searchable HTML table or a visibly qualified line transcription in the reading order. The original image is authoritative for layout. A transcription with uncertain columns must not be presented as verified cell data. Image-only sources may need OCR.
+
+Inspect searchable_tables, table_note_links and unmatched_note_candidates. Use the HTML review to compare headers, units, multilingual names, first and last rows, blanks and repeated symbols with the PDF. Check a term unique to a table in the packaged XHTML, verify spine membership and follow the original, return and note links. Check that chapter text and figure images survive. Token checks do not prove cell placement. Distinguish EPUB text checks from a search actually performed in a named reader. Keep visual reports private.

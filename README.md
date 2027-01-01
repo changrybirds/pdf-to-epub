@@ -46,7 +46,17 @@ The analyzer estimates line spacing and indentation from running text, separates
 
 The renderer combines chapter labels and multiline titles, recognizes decimal subsections, parses dotted contents entries and infers Roman preliminaries from multiple matching folios. It can recover ordinary-text note callouts when punctuation, a unique marker and a small same-page note agree. Check recovered matches and numbering gaps in the review.
 
-For a single captioned figure or table the converter examines drawing paths, text boxes and raster artwork. Simple ruled grids with consistent extraction become HTML tables. Complex tables and charts can become high-resolution images. This trades searchable labels for a preserved layout. Multiple captions, graphics without captions, OCR-heavy pages and ambiguous regions can require manual review. A rendered table has no accessible cell structure.
+## Searchable tables
+
+For a single captioned region the converter examines text positions, drawing paths and raster artwork. Table handling is automatic.
+
+- Simple ruled grids with consistent extraction stay in the chapter as HTML tables.
+- Complex regions keep the original image. Follow **Searchable table** below it or open **Searchable tables** in the contents. When several rows agree on distinct column bands the converter reconstructs table headers and cells. Wide tables may need horizontal scrolling.
+- Where cells overlap or columns are uncertain, **Searchable transcription** presents the text by visual line and warns about alignment. Use the original for comparisons and citations.
+
+The linked XHTML pages are part of the reading order after the book so full-book search can include them. Reader search behavior varies. Each page links back to its original image. A unique trailing symbol can link to a unique same-page note with a return link. Ambiguous symbols remain unchanged.
+
+Compare the image and text in the review report. The converter checks token multiplicities before linking notes. This catches lost values but cannot establish that a value belongs to the right column. See searchable_tables and table_note_links in the JSON. Only detected table regions with extractable text are eligible. Scans without a text layer need OCR. Charts, multiple captions and noisy layouts may require manual review.
 
 The self-contained review HTML includes selected PDF pages and a simplified preview of the corresponding EPUB blocks. Keep it private. The diagnostics report suspected paragraph splits, note gaps, heading coverage and grouped regions. Each is a heuristic. For a profile-free test set PDF_TO_EPUB_PROFILES to an empty directory, omit --profile and --corrections, and pass --no-cache. Compare revisions using the same inputs and settings.
 

@@ -6,6 +6,7 @@ from .graphics import regions
 from .layout import BIB, CHAPTER, LEADER, numbered_depth, recover_marker
 from .model import formatted, margin_key
 from .navigation import detect, plain
+from .tables import inside
 
 
 def events(doc, p, profile, files, layout, info, source):
@@ -19,10 +20,7 @@ def events(doc, p, profile, files, layout, info, source):
     for rect, markup in graphic:
         rows.append((rect.y0, rect.x0, 0, markup))
     for line in p.lines:
-        if any(
-            rect.contains(pdf.Rect(line.box).tl + (1, line.size * 0.45))
-            for rect, _ in graphic
-        ):
+        if any(inside(rect, line) for rect, _ in graphic):
             if line.text:
                 info["graphic_text_lines"] = info.get("graphic_text_lines", 0) + 1
             continue

@@ -100,10 +100,12 @@ def report(info):
                 f"<tr><td>{key.replace('_', ' ').title()}</td><td>{info['previous'][key]:,}</td><td>{info['metrics'][key]:,}</td></tr>"
             )
         out.append(
-            "</table><p>Suspected splits count body paragraph pairs ending in a lowercase letter or comma and starting in lowercase. A lower count alone cannot rule out merged paragraphs. Figures and tables captured as images can reduce searchable word counts.</p>"
+            "</table><p>Suspected splits count body paragraph pairs ending in a lowercase letter or comma and starting in lowercase. A lower count alone cannot rule out merged paragraphs. Searchable companions add words and links. Verify inferred columns against the images.</p>"
         )
     for key in (
         "diagnostics",
+        "searchable_tables",
+        "table_note_links",
         "regions",
         "graphic_text_lines",
         "recovered_markers",

@@ -4,6 +4,7 @@ import base64
 import re
 import zipfile
 from html import escape
+from xml.etree import ElementTree as ET
 
 import pymupdf as pdf
 
@@ -135,7 +136,8 @@ def visual(doc, path, info):
                 if not part:
                     continue
                 match = re.fullmatch(
-                    '<img src="(fig[0-9]+-[a-z0-9]+.png)"[^>]+/>', part
+                    r'<img (?:id="[^"]+" )?src="(fig[0-9]+-[a-z0-9]+\.png)"[^>]+/>',
+                    part,
                 )
                 if match:
                     image = pdf.Pixmap(z.read(match[1]))
@@ -148,5 +150,30 @@ def visual(doc, path, info):
                     output.append(
                         "<p>" + escape(plain(part.replace("</td>", " | "))) + "</p>"
                     )
+            output.append("</article></section></details>")
+        for item in info.get("searchable_tables", [])[:10]:
+            n = item["page"]
+            root = ET.fromstring(z.read(f"table-{n}.xhtml"))
+            image = pdf.Pixmap(z.read(f"fig{n}-region.png"))
+            while image.width > 1200:
+                image.shrink(1)
+            output.append(
+                f'<details><summary>Searchable {item["mode"]} · PDF page {n}</summary><section><article><img alt="Original table" src="{uri(image.tobytes())}"></article><article>'
+            )
+            if item["mode"] == "grid":
+                output.append("<table>")
+                for row in root.findall(".//{*}tr"):
+                    output.append("<tr>")
+                    for cell in row:
+                        tag = "th" if cell.tag.endswith("}th") else "td"
+                        span = int(cell.get("colspan", 1))
+                        output.append(
+                            f'<{tag} colspan="{span}">{escape("".join(cell.itertext()))}</{tag}>'
+                        )
+                    output.append("</tr>")
+                output.append("</table>")
+            else:
+                for li in root.findall(".//{*}li"):
+                    output.append("<p>" + escape("".join(li.itertext())) + "</p>")
             output.append("</article></section></details>")
     return "".join(output)
