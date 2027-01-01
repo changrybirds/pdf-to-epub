@@ -1,8 +1,8 @@
 """Section detection and EPUB navigation."""
 
+import re
 from collections import Counter
 from html import escape, unescape
-import re
 
 
 def plain(text):
@@ -61,6 +61,8 @@ def detect(rows, page, width, profile, bookmarks, parent):
         depth = bookmarks.get((page, name.casefold()))
         if depth:
             found[i] = min(depth, 3)
+            continue
+        if name.isdigit() or (y < width * 0.13 and not bold and size < 1.25 * body):
             continue
         gap = i == 0 or y - rows[i - 1][0] > body * 1.6
         inset = x > width * 0.22

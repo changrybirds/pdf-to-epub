@@ -1,3 +1,1 @@
-PyMuPDF==1.26.5
-epubcheck==5.1.0
-jdk4py==21.0.2.1
+.[validate]

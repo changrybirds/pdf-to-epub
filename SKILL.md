@@ -1,10 +1,12 @@
 ---
 name: pdf-to-epub
-description: Inspect text-based PDFs, create reflowable English EPUB 3 books locally, and verify hierarchical navigation and EPUBCheck results.
+description: Convert academic PDFs to EPUB 3 locally, review extraction and note links, save verified corrections, and compare ebook revisions.
 ---
 
-Use the pdf-to-epub launcher in the project root. If installed separately, use the configured checkout or locate the launcher on PATH. Follow README.md for environment setup.
+Use the installed pdf-to-epub CLI. For an editable checkout see README.md. Preserve PDFs and earlier editions. Keep source material, filenames, book-specific settings and reports private. Do not upload them.
 
-1. Run `./pdf-to-epub inspect INPUT.pdf`. Review sparse pages, text encoding, column order and chapter titles. Explain when OCR is needed. Work locally and preserve the original.
-2. Run `./pdf-to-epub convert INPUT.pdf -o NEW.epub` with a fresh output basename. Compare the report's subheadings with the printed contents. Keep edition settings in ignored local_profiles files.
-3. Run `./pdf-to-epub validate NEW.epub`. Check nested navigation links, mid-page headings, page markers, figures and sample paragraphs against the source. Report unresolved layout risks and link both outputs. Keep books, reports and personal paths out of the repository.
+1. Run `pdf-to-epub inspect INPUT.pdf --local-only` on macOS for a local-only request or a collection. Review page labels, body type, sparse pages and chapter structure. If the route says review, assess the need for OCR. Use the source fingerprint for edition-specific profiles. For sensitive materials use --no-cache on every call.
+2. Run `pdf-to-epub convert INPUT.pdf -o NEW.epub` with a fresh name. Add `--compare OLD.epub` when revising. Read both reports. Confirm EPUBCheck ran and passed. If unavailable, use the validate extra or explicitly disclose the missing check.
+3. Inspect PDF and EPUB samples from opening, middle and end. Verify nested titles and actual link destinations, page offsets, note callouts and returns, figure order and any omitted pages. Look for running text misclassified as headings or headers. Examine flagged hyphenations in context. A passing validator and equal letter totals do not prove fidelity.
+4. Apply high-confidence source-backed repairs to private fingerprinted profiles. Keep ambiguous wording unchanged. For a recurring extraction defect prefer a general code fix with a synthetic regression test. Rebuild under a fresh name, check differences against the original and report any unresolved risks.
+5. Return the EPUB and HTML review with a short comparison, validation findings and limitations. Do not replace the reader's imported copy or publish changes without authorization.
