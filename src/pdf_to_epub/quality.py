@@ -82,7 +82,7 @@ def report(info):
     out = [
         '<!doctype html><meta charset="utf-8"><title>Conversion review</title><style>body{font:17px/1.55 system-ui;max-width:55rem;margin:3em auto;padding:0 2em}pre{white-space:pre-wrap;overflow-wrap:anywhere}td,th{padding:.45em;text-align:left;border-bottom:1px solid #999}</style>',
         f"<h1>{escape(info['metadata']['title'])}</h1>",
-        "<p>PDF page numbers below are physical positions. Letter counts compare totals after filtering and corrections. Text rendered inside graphic regions is excluded. They cannot verify reading order or transcription accuracy.</p>",
+        "<p>PDF page numbers below are physical positions. Letter counts compare totals after filtering and corrections. Ruled grids and comparisons count toward letter totals. Reconstructed grids and line transcriptions have independent token checks. They cannot verify reading order or transcription accuracy.</p>",
     ]
     if info.get("previous"):
         out.append(
@@ -100,10 +100,14 @@ def report(info):
                 f"<tr><td>{key.replace('_', ' ').title()}</td><td>{info['previous'][key]:,}</td><td>{info['metrics'][key]:,}</td></tr>"
             )
         out.append(
-            "</table><p>Suspected splits count body paragraph pairs ending in a lowercase letter or comma and starting in lowercase. A lower count alone cannot rule out merged paragraphs. Searchable companions add words and links. Verify inferred columns against the images.</p>"
+            "</table><p>Suspected splits count body paragraph pairs ending in a lowercase letter or comma and starting in lowercase. A lower count alone cannot rule out merged paragraphs. Inline tables can add words and links. Verify inferred columns against the images.</p>"
         )
     for key in (
         "diagnostics",
+        "expanded_outline",
+        "contents_section_links",
+        "inline_comparisons",
+        "table_assessments",
         "searchable_tables",
         "table_note_links",
         "regions",

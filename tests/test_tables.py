@@ -75,13 +75,80 @@ def test_searchable_spine_and_return(tmp_path):
         info = {"sha256": "synthetic"}
         output(doc, [Page.extract(page)], {}, info, dest, validate=False)
         with zipfile.ZipFile(dest) as z:
-            assert b"table-1.xhtml" in z.read("nav.xhtml")
-            assert b'idref="table-1.xhtml"' in z.read("book.opf")
-            assert b'href="table-1.xhtml"' in z.read("s1.xhtml")
-            detail = z.read("table-1.xhtml")
-            assert (
-                b"<td>Remote</td>" in detail
-                and b'href="s1.xhtml#original-table-1"' in detail
-            )
-            assert b"fig1-region.png" in z.read("s1.xhtml")
+            chapter = z.read("s1.xhtml")
+            assert b"<td>Remote</td>" in chapter
+            assert b"fig1-region.png" not in chapter
+            assert b'href="source-1.xhtml"' in chapter
+            assert b"table-1.xhtml" not in z.read("nav.xhtml")
+            detail = z.read("source-1.xhtml")
+            assert b'href="s1.xhtml#inline-table-1"' in detail
+            assert b"fig1-region.png" in detail
         assert "Searchable grid" in dest.with_suffix(".review.html").read_text()
+
+
+def test_independent_tables_same_page(tmp_path):
+    """Repeated labels, two columns, uncertain rows and following prose."""
+    with pdf.open() as doc:
+        page = doc.new_page()
+        for i in range(2):
+            y = 60 + i * 180
+            page.insert_text(
+                (50, y), "Table IV. Items" if not i else "Table IV (continued). Items"
+            )
+            for row, (name, value) in enumerate(
+                [("Area", "Count"), ("West", "123"), ("East", "456"), ("North", "789")]
+            ):
+                page.insert_text((50, y + 30 + row * 20), name)
+                page.insert_text(
+                    (230, y + 30 + row * 20), "" if i and row == 2 else value
+                )
+            page.insert_text((50, y + 120), "Ordinary text after this table.")
+        dest = tmp_path / "sample.epub"
+        info = {"sha256": "synthetic"}
+        output(doc, [Page.extract(page)], {}, info, dest, validate=False)
+        assert [t["mode"] for t in info["searchable_tables"]] == ["grid", "lines"]
+        with zipfile.ZipFile(dest) as z:
+            data = z.read("s1.xhtml").decode()
+            assert data.count("Ordinary text after this table.") == 2
+            assert data.count("789") == 2
+            assert [a["outcome"] for a in info["table_assessments"]] == [
+                "inline grid",
+                "inline transcription",
+            ]
+            assert (
+                data.index("</table>")
+                < data.index("Ordinary text")
+                < data.index('class="transcription"')
+            )
+            assert 'src="fig1-2-region.png"' in data
+            assert not any(n.startswith("table-") for n in z.namelist())
+        assert "Searchable lines" in dest.with_suffix(".review.html").read_text()
+
+
+def test_uncaptioned_ruled_table_and_prose():
+    from pdf_to_epub.graphics import regions
+
+    with pdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((50, 50), "Table 3 shows the trend.")
+        for x in (50, 150, 250):
+            page.draw_line((x, 100), (x, 190))
+        for y in (100, 130, 160, 190):
+            page.draw_line((50, y), (250, y))
+        for i, value in enumerate(("Group", "Total", "Red", "15", "Blue", "90")):
+            page.insert_text((60 + 100 * (i % 2), 120 + 30 * (i // 2)), value)
+        info = {"review": []}
+        result = regions(page, Page.extract(page), info, {}, conservative=True)
+        assert len(result) == 1 and "<td>90</td>" in result[0][1]
+        assert info["regions"][0]["caption"] == ""
+
+
+def test_unresolved_caption_reported():
+    from pdf_to_epub.graphics import regions
+
+    with pdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((60, 60), "Table A2: Unknown layout")
+        info = {"review": []}
+        assert not regions(page, Page.extract(page), info, {})
+        assert info["review"][0][1] == "Unresolved table candidate"

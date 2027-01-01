@@ -46,17 +46,22 @@ The analyzer estimates line spacing and indentation from running text, separates
 
 The renderer combines chapter labels and multiline titles, recognizes decimal subsections, parses dotted contents entries and infers Roman preliminaries from multiple matching folios. It can recover ordinary-text note callouts when punctuation, a unique marker and a small same-page note agree. Check recovered matches and numbering gaps in the review.
 
+## Reading contents
+
+With one to eight chapters (or long divisions when chapter labels are absent), the converter also checks for isolated bold or numbered headings near body size. Noisy typography disables this extra pass. Recognized linked Contents pages put printed folios in a separate column. Short outlines gain section links to heading anchors unless the printed contents have already been verified. The reader's navigation panel uses the EPUB navigation document independently.
+
 ## Searchable tables
 
-For a single captioned region the converter examines text positions, drawing paths and raster artwork. Table handling is automatic.
+The converter checks numbered captions separately, including stacked tables and continuations. It also looks for uncaptioned ruled grids. It uses text positions, vector rules and image bounds.
 
 - Simple ruled grids with consistent extraction stay in the chapter as HTML tables.
-- Complex regions keep the original image. Follow **Searchable table** below it or open **Searchable tables** in the contents. When several rows agree on distinct column bands the converter reconstructs table headers and cells. Wide tables may need horizontal scrolling.
-- Where cells overlap or columns are uncertain, **Searchable transcription** presents the text by visual line and warns about alignment. Use the original for comparisons and citations.
+- Three-column comparisons with clear borders, a shared row and parallel bulleted lists appear inline with a merged cell. **View original table image** opens the source crop.
+- When several rows agree on distinct column bands, reconstructed grids appear in the chapter at the caption. Follow **View original table image** to check the source. Wide tables may require horizontal scrolling.
+- Where cells overlap or columns are uncertain, a labeled transcription follows the image inline and warns about alignment. Use the original for comparisons and citations.
 
-The linked XHTML pages are part of the reading order after the book so full-book search can include them. Reader search behavior varies. Each page links back to its original image. A unique trailing symbol can link to a unique same-page note with a return link. Ambiguous symbols remain unchanged.
+Searchable text stays at the table location. Optional source images link back to the chapter. A unique trailing symbol can link to a unique same-page note when there is a single table. Ambiguous symbols remain unchanged.
 
-Compare the image and text in the review report. The converter checks token multiplicities before linking notes. This catches lost values but cannot establish that a value belongs to the right column. See searchable_tables and table_note_links in the JSON. Only detected table regions with extractable text are eligible. Scans without a text layer need OCR. Charts, multiple captions and noisy layouts may require manual review.
+Compare the source inventory against `table_assessments` in the report, including unresolved candidates. Check chapter text and links for each table. The converter compares tokens for inferred grids and line transcriptions before linking notes. This catches lost values but cannot verify cell placement. Scans may require OCR. Captionless borderless tables, side-by-side layouts, unfamiliar captions and noisy text may require manual review. Reader search and horizontal scrolling vary.
 
 The self-contained review HTML includes selected PDF pages and a simplified preview of the corresponding EPUB blocks. Keep it private. The diagnostics report suspected paragraph splits, note gaps, heading coverage and grouped regions. Each is a heuristic. For a profile-free test set PDF_TO_EPUB_PROFILES to an empty directory, omit --profile and --corrections, and pass --no-cache. Compare revisions using the same inputs and settings.
 

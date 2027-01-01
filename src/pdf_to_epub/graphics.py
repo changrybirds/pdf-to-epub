@@ -5,14 +5,18 @@ from html import escape
 
 import pymupdf as pdf
 
+from .comparison import comparison
+from .tables import aligned, bands, inside
+
 CAPTION = re.compile(
-    r"^(figure|fig\.?|table)\s+\d+(?:\.\d+)*(?:\s*\(continued\))?[.:–—]", re.I
+    r"^(figure|fig\.?|table)\s+(?:[A-Z]?\d+(?:\.\d+)*|[IVXLCDM]+(?:\.\d+)*)(?:\s*\(continued\))?(?:\.(?!\d)|[:–—-]|$|\s+(?-i:[A-Z]))",
+    re.I,
 )
 END = re.compile(r"^(?:sources?|notes?)\s*:", re.I)
 
 
 def grid_html(grid):
-    if len(grid) < 2 or not 2 <= len(grid[0]) <= 6:
+    if len(grid) < 2 or len(grid[0]) < 2:
         return None
     rows = []
     for i, row in enumerate(grid):
@@ -29,48 +33,139 @@ def grid_html(grid):
     return "<table><tbody>" + "".join(rows) + "</tbody></table>"
 
 
-def regions(page, p, info, files):
+def regions(page, p, info, files, conservative=False):
     lines = sorted(
         (l for l in p.lines if l.text and l.box[1] < p.height * 0.91),
         key=lambda l: l.box[1],
     )
     caps = [l for l in lines if CAPTION.match(l.text)]
-    if not caps:
+    if caps:
+        info.setdefault("caption_pages", []).append(p.number)
+    # Only probe uncaptioned pages with evidence of vector rules.
+    if not caps and not page.get_cdrawings():
         return []
-    info.setdefault("caption_pages", []).append(p.number)
-    if len(caps) > 1:
-        info["review"].append(
-            [p.number, "Multiple captions", "Check graphics individually"]
-        )
-        return []
-    cap = caps[0]
-    table = cap.text.lower().startswith("table")
-    # A caption alone is not evidence of a graphic.
-    boxes = [pdf.Rect(b) for b in p.images]
     drawings = [r for r in page.cluster_drawings() if r.width > 20 and r.height > 12]
-    boxes += drawings
+    boxes = [pdf.Rect(b) for b in p.images] + drawings
+    grids = page.find_tables().tables if drawings else []
+    result = []
+
+    def assess(cap, bottom, index):
+        uid = str(p.number) if index == 1 else f"{p.number}-{index}"
+        table = cap.text.lower().startswith("table")
+        candidates = [
+            g for g in grids if g.bbox[1] >= cap.box[3] - 3 and g.bbox[3] <= bottom + 2
+        ]
+        if conservative and not table:
+            found = []
+        else:
+            found = _region(
+                page,
+                p,
+                info,
+                files,
+                lines,
+                cap,
+                boxes,
+                candidates,
+                bottom,
+                uid,
+                result,
+                conservative,
+            )
+        if found:
+            result.extend(found)
+        elif table:
+            info["review"].append(
+                [p.number, "Unresolved table candidate", cap.text[:150]]
+            )
+
+    for i, cap in enumerate(caps):
+        bottom = caps[i + 1].box[1] if i + 1 < len(caps) else p.height * 0.91
+        assess(cap, bottom, i + 1)
+    # An isolated ruled grid can be recognized even without a caption.
+    for i, g in enumerate(grids, len(caps) + 1):
+        rect = pdf.Rect(g.bbox)
+        if any(rect.intersects(r) for r, _ in result):
+            continue
+        cells = g.extract()
+        if len(cells) < 2 or len(cells[0]) < 2:
+            continue
+        html = _ruled(page, rect, cells)
+        if not html or any(not c for c in cells[0]) or rect.y1 > p.height * 0.94:
+            info["review"].append([p.number, "Unresolved ruled grid", str(rect)])
+            continue
+        uid = f"{p.number}-{i}"
+        info.setdefault("regions", []).append(
+            dict(page=p.number, uid=uid, kind="html table", caption="", box=list(rect))
+        )
+        result.append((rect, html))
+    return result
+
+
+def _ruled(page, rect, cells):
+    source = "".join(page.get_textbox(rect).split())
+    extracted = "".join("".join((cell or "").split()) for row in cells for cell in row)
+    return grid_html(cells) if source and source == extracted else None
+
+
+def _region(
+    page, p, info, files, lines, cap, boxes, grids, limit, uid, previous, conservative
+):
+    table = cap.text.lower().startswith("table")
     top = cap.box[3] + 1
     bottom = min(
-        (l.box[1] for l in lines if l.box[1] > top and END.match(l.text)),
-        default=p.height * 0.91,
+        (l.box[1] for l in lines if top < l.box[1] < limit and END.match(l.text)),
+        default=limit,
     )
     markup = None
     if table:
-        grids = page.find_tables().tables if drawings else []
-        if len(grids) == 1 and grids[0].bbox[1] >= top - 4:
+        if len(grids) > 1:
+            return []
+        if grids and grids[0].bbox[3] <= bottom + 2:
             grid = grids[0]
             rect = pdf.Rect(grid.bbox)
-            cells = grid.extract()
-            # A grid parser may drop text even when dimensions look plausible.
-            if "".join(page.get_textbox(rect).split()) == "".join(
-                "".join(c or "" for c in row) for row in cells
-            ).replace(" ", "").replace("\n", ""):
-                markup = grid_html(cells)
+            markup = _ruled(page, rect, grid.extract())
+            if conservative and not markup:
+                return []
         else:
             content = [l for l in lines if top <= l.box[1] < bottom]
-            if len(content) < 8 or len({round(l.box[0]) for l in content}) < 3:
+            rows = bands(content)
+            images = [
+                pdf.Rect(b)
+                for b in p.images
+                if top <= b[1] and b[3] <= bottom and b[2] - b[0] > 60
+            ]
+            if len(images) == 1 and not any(inside(images[0], l) for l in content):
+                info["review"].append(
+                    [p.number, "Possible image-only table", cap.text[:150]]
+                )
                 return []
-            rect = pdf.Rect(0, top, p.width, max(l.box[3] for l in content))
+            while (
+                rows
+                and len(rows[-1]) == 1
+                and not rows[-1][0].text.startswith(("-", "•", "o "))
+            ):
+                rows.pop()
+            if (
+                sum(len(row) >= 2 for row in rows) < 3
+                or len(rows[0]) == 1
+                and len(rows[0][0].text) > 75
+            ):
+                return []
+            if conservative and (
+                not aligned(rows) or any(len(r) != len(rows[0]) for r in rows)
+            ):
+                return []
+            rect = pdf.Rect(0, top, p.width, max(l.box[3] for row in rows for l in row))
+            # Keep list continuations in a bounded, ruled comparison.
+            rect.y1 = max(
+                [rect.y1]
+                + [
+                    b.y1
+                    for b in boxes
+                    if b.y0 >= top - 4 and b.y0 < rect.y1 and b.y1 <= bottom
+                ]
+            )
     elif boxes:
         # Include text labels outside the drawing paths, but exclude surrounding prose.
         group = [b for b in boxes if b.y1 <= cap.box[1] + 3]
@@ -100,14 +195,25 @@ def regions(page, p, info, files):
         rect.y0 = max(rect.y0, cap.box[3])
     else:
         rect.y1 = min(rect.y1, cap.box[1])
-    if rect.height < 20:
+    if rect.height < 20 or any(rect.intersects(r) for r, _ in previous):
         return []
     kind = "html table" if markup else "table image" if table else "figure image"
     if not markup:
-        name = f"fig{p.number}-region.png"
+        name = f"fig{uid}-region.png"
         files[name] = page.get_pixmap(matrix=pdf.Matrix(3, 3), clip=rect).tobytes("png")
         markup = f'<img src="{name}" alt="{escape(cap.text)}"/>'
+    if kind == "table image":
+        lines = [l for l in p.lines if l.text and inside(rect, l)]
+        rules = [
+            path["rect"]
+            for path in page.get_drawings()
+            if rect.intersects(path["rect"])
+        ]
+        native = comparison(lines, rules, cap.text)
+        if native:
+            kind = "comparison table"
+            markup = f'<div id="comparison-{uid}">{native}</div>'
     info.setdefault("regions", []).append(
-        dict(page=p.number, kind=kind, caption=cap.text, box=list(rect))
+        dict(page=p.number, uid=uid, kind=kind, caption=cap.text, box=list(rect))
     )
     return [(rect, markup)]

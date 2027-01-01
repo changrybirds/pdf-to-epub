@@ -67,7 +67,7 @@ def audit(files, spine, info, allrows):
         ),
         roman_markers_inferred=info["layout"]["roman_folios"],
         numbered_note_gaps=missing,
-        grouped_regions=len(mapped),
+        grouped_regions=len(info.get("regions", [])),
         caption_pages=len(info.get("caption_pages", [])),
         heading_links=len(info["subheadings"]),
         numeric_note_pairs=len(numeric),
@@ -151,10 +151,12 @@ def visual(doc, path, info):
                         "<p>" + escape(plain(part.replace("</td>", " | "))) + "</p>"
                     )
             output.append("</article></section></details>")
-        for item in info.get("searchable_tables", [])[:10]:
+        for item in info.get("searchable_tables", []):
             n = item["page"]
-            root = ET.fromstring(z.read(f"table-{n}.xhtml"))
-            image = pdf.Pixmap(z.read(f"fig{n}-region.png"))
+            root = ET.fromstring(z.read(item["document"]))
+            uid = item["uid"]
+            root = root.find(f".//*[@id='inline-table-{uid}']")
+            image = pdf.Pixmap(z.read(f"fig{uid}-region.png"))
             while image.width > 1200:
                 image.shrink(1)
             output.append(

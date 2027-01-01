@@ -2,6 +2,7 @@ import re
 
 import pymupdf as pdf
 
+from .contents import candidate
 from .graphics import regions
 from .layout import BIB, CHAPTER, LEADER, numbered_depth, recover_marker
 from .model import formatted, margin_key
@@ -12,15 +13,18 @@ from .tables import inside
 def events(doc, p, profile, files, layout, info, source):
     n = p.number
     rows = []
-    graphic = (
-        regions(doc[n - 1], p, info, files)
-        if not profile and not layout["noisy_styles"]
-        else []
+    graphic = regions(
+        doc[n - 1], p, info, files, conservative=bool(profile or layout["noisy_styles"])
     )
     for rect, markup in graphic:
         rows.append((rect.y0, rect.x0, 0, markup))
     for line in p.lines:
-        if any(inside(rect, line) for rect, _ in graphic):
+        region = next((html for rect, html in graphic if inside(rect, line)), None)
+        if region is not None:
+            if region.startswith("<table>"):
+                source.append(line.text)
+            elif region.startswith('<div id="comparison-'):
+                source.append(re.sub(r"^o(?:\s+|$)", "", line.text))
             if line.text:
                 info["graphic_text_lines"] = info.get("graphic_text_lines", 0) + 1
             continue
@@ -245,6 +249,13 @@ def render(
                 and not entry
                 and not (n == start and plain(t).casefold() == parent.casefold())
             ):
+                if (
+                    not depth
+                    and info.get("expanded_outline")
+                    and n > 1
+                    and candidate(rows, i, body, layout["line_spacing"])
+                ):
+                    depth = numbered_depth(plain(t))
                 if (
                     round(size, 1) in layout["heading_sizes"]
                     and len(plain(t)) < 150

@@ -7,6 +7,8 @@ from xml.etree import ElementTree as ET
 
 import pymupdf as pdf
 
+from .contents import CSS as CONTENTS_CSS
+from .contents import compact_outline, format_contents
 from .layout import enrich, roman, toc_name
 from .links import link_pages, note_links
 from .model import analyze, metadata
@@ -14,7 +16,7 @@ from .navigation import nested_links, plain, printed_sections
 from .quality import coverage, validate_links
 from .render import events, render
 from .review import audit
-from .tables import companions
+from .tables import inline_tables
 
 CSS = """body{line-height:1.42;margin:4%}p{margin:0;text-indent:1.1em}
 h1,h2{text-align:center;margin:1.4em 0 .8em;font-weight:normal}
@@ -22,7 +24,7 @@ h1{font-size:1.55em}h2{font-size:1.14em}
 h1+p,h2+p,.line{text-indent:0}.line{margin:.35em 0}
 .entry{padding-left:1em;text-indent:-1em;margin:.25em 0}
 .quote{margin:.5em 5%;font-size:.93em}
-.scroll{overflow-x:auto}caption,th{text-align:left}.table-note,.transcription{font-size:.94em} .transcription li{margin:.6em 0}table{border-collapse:collapse;max-width:100%}td,th{padding:.25em;border:1px solid currentColor}img{display:block;max-width:100%;height:auto;margin:1em auto}"""
+.scroll{overflow-x:auto;max-width:100%}.scroll table{font-size:.85em;width:100%}.scroll tr{break-inside:avoid}.scroll th,.scroll td{vertical-align:top;overflow-wrap:break-word}caption,th{text-align:left}.table-note,.transcription{font-size:.94em} .transcription li{margin:.6em 0}table{border-collapse:collapse;max-width:100%}td,th{padding:.25em;border:1px solid currentColor}img{display:block;max-width:100%;height:auto;margin:1em auto}"""
 
 
 def xhtml(title, body):
@@ -67,7 +69,7 @@ def build(doc, pages, profile, info, path):
         if any(p.label for p in pages)
         else "PDF positions"
     )
-    files = {"style.css": CSS}
+    files = {"style.css": CSS + CONTENTS_CSS}
     source = []
     allrows = {
         p.number: events(doc, p, edition, files, layout, info, source) for p in pages
@@ -126,6 +128,9 @@ def build(doc, pages, profile, info, path):
     }
     sections = []
     links = ""
+    info["expanded_outline"] = (
+        compact_outline(toc, len(doc)) and not layout["noisy_styles"]
+    )
     starts = sorted(toc) + [len(doc) + 1]
     for a, b in zip(starts, starts[1:]):
         children = []
@@ -166,7 +171,7 @@ def build(doc, pages, profile, info, path):
                 f"Printed contents mismatch: {set(actual) ^ set(expected)}"
             )
         info["printed_contents_verified"] = True
-    info.update(version="0.5.0", subheadings=sections)
+    info.update(version="0.6.0", subheadings=sections)
     rules = info.pop("line_break_rules")
     if len(info.get("line_breaks", [])) != len(rules):
         raise ValueError("A line break correction was missing or ambiguous")
@@ -179,9 +184,9 @@ def build(doc, pages, profile, info, path):
         toc,
         info,
     )
-    # Keep companion navigation out of the chapter text balance.
+    # Keep independently checked table tokens and navigation out of the chapter text balance.
     info["letter_balance"] = coverage(files, spine, " ".join(source))
-    extras = companions(files, labels, pages, info, xhtml)
+    inline_tables(files, labels, pages, info)
     note_links(files, spine, info)
     if layout["line_spacing"] > 1.55 * layout["body_size"] and not edition:
         from .links import continue_across_notes
@@ -189,13 +194,36 @@ def build(doc, pages, profile, info, path):
         for key in spine:
             files[key] = continue_across_notes(files[key])
     audit(files, spine, info, allrows)
-    if extras:
-        links += "<li><span>Searchable tables</span><ol>"
-        for filename in extras:
-            title_text = ET.fromstring(files[filename]).find(".//{*}title").text
-            links += f'<li><a href="{filename}">{esc(title_text)}</a></li>'
-        links += "</ol></li>"
-        spine.extend(extras)
+    format_contents(files, toc, labels, sections, info)
+    originals = []
+    for region in info.get("regions", []):
+        if region["kind"] not in ("comparison table", "inline grid"):
+            continue
+        n = region["page"]
+        chapter = next(start for start, page, _ in labels if page == n)
+        uid = region["uid"]
+        filename = f"source-{uid}.xhtml"
+        key = f"s{chapter}.xhtml"
+        anchor = (
+            f"inline-table-{uid}"
+            if region["kind"] == "inline grid"
+            else f"comparison-{uid}"
+        )
+        marker = f'<div id="{anchor}"'
+        offset = files[key].index("</div>", files[key].index(marker)) + len("</div>")
+        link = f'<p class="line"><a href="{filename}">View original table image</a></p>'
+        files[key] = files[key][:offset] + link + files[key][offset:]
+        caption = esc(region["caption"])
+        files[filename] = xhtml(
+            region["caption"],
+            f'<h1>{caption}</h1><p class="line"><a href="s{chapter}.xhtml#{anchor}">Return to reading view</a></p><img src="fig{uid}-region.png" alt="{caption}"/>',
+        )
+        originals.append(filename)
+    info["inline_grids"] = sum(
+        item["mode"] == "grid" for item in info["searchable_tables"]
+    )
+    info["inline_comparisons"] = len(originals) - info["inline_grids"]
+    spine.extend(originals)
     pages = "".join(
         f'<li><a href="s{a}.xhtml#p{n}">{esc(l)}</a></li>' for a, n, l in labels
     )
@@ -259,8 +287,8 @@ def build(doc, pages, profile, info, path):
         if z.testzip():
             raise ValueError("Archive corruption")
     info.update(
-        sections=len(spine) - len(extras),
-        table_companions=len(extras),
+        sections=len(spine) - len(originals),
+        table_companions=0,
         images=sum(k.startswith("fig") for k in files),
         page_markers=len(labels),
         checks=["XML parsing", "ZIP integrity", "page targets", "all internal targets"],

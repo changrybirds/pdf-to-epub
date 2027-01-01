@@ -1,4 +1,4 @@
-"""Searchable companions for complex tables. Never invent missing values."""
+"""Inline text for complex tables. Never invent missing values."""
 
 import re
 from collections import Counter
@@ -145,9 +145,9 @@ def symbol_links(body, markup, n, source, filename):
     return body[:start] + segment + body[boundary:], markup, count
 
 
-def companions(files, labels, pages, info, xhtml):
+def inline_tables(files, labels, pages, info):
     destinations = {n: f"s{start}.xhtml" for start, n, _ in labels}
-    extra = []
+
     details = []
     for region in info.get("regions", []):
         if region["kind"] != "table image":
@@ -161,50 +161,70 @@ def companions(files, labels, pages, info, xhtml):
             )
             continue
         key = destinations[n]
-        filename = f"table-{n}.xhtml"
+        uid = region["uid"]
         mode, markup = transcription(lines)
         check_tokens(lines, markup)
-        body, markup, count = symbol_links(files[key], markup, n, key, filename)
-        anchor = f"original-table-{n}"
-        image = f'<img src="fig{n}-region.png"'
+        inline = mode == "grid"
+        # A symbol repeated across tables cannot be assigned by page alone.
+        if (
+            sum(r["page"] == n and r["kind"] != "figure image" for r in info["regions"])
+            == 1
+        ):
+            body, markup, count = symbol_links(files[key], markup, n, key, key)
+        else:
+            body, count = files[key], 0
+        image = f'<img src="fig{uid}-region.png"'
         if body.count(image) != 1:
             raise ValueError("Missing table image")
-        body = body.replace(image, f'<img id="{anchor}" src="fig{n}-region.png"', 1)
-        pos = body.index("/>", body.index(f'id="{anchor}"')) + 2
-        action = "Searchable table" if mode == "grid" else "Searchable transcription"
-        files[key] = (
-            body[:pos]
-            + f'<p class="line"><a href="{filename}">{action}</a></p>'
-            + body[pos:]
-        )
-        back = (
-            f'<p class="line"><a href="{key}#{anchor}">Return to original table</a></p>'
-        )
+        start = body.index(image)
+        end = body.index("/>", start) + 2
         caption = region["caption"]
-        if mode == "grid":
+        if inline:
+            region["kind"] = "inline grid"
             markup = markup.replace(
-                "<table>", f"<table><caption>{escape(caption)}</caption>", 1
+                "<table>", f'<table aria-label="{escape(caption)}">', 1
             )
-            tip = "Columns were reconstructed from text positions. Check values against the original image."
+            files[key] = (
+                body[:start]
+                + f'<div id="inline-table-{uid}" class="scroll">{markup}</div>'
+                + body[end:]
+            )
         else:
-            tip = "Text is grouped by visual line. Column relationships may be ambiguous. Consult the original image."
-            info["review"].append(
-                [n, "Table transcription", "Check merged cells and reading order."]
+            region["kind"] = "inline transcription"
+            tip = (
+                "Transcription by line. Check column alignment against the image above."
             )
-        files[filename] = xhtml(
-            caption,
-            f'<h1>{escape(caption)}</h1>{back}<p class="line">{tip}</p><div class="scroll">{markup}</div>{back}',
-        )
-        extra.append(filename)
+            files[key] = (
+                body[:end]
+                + f'<div id="inline-table-{uid}"><p class="line">{tip}</p>{markup}</div>'
+                + body[end:]
+            )
+            info["review"].append([n, "Table transcription", caption])
         details.append(
             dict(
                 page=n,
                 mode=mode,
+                uid=uid,
+                document=key,
                 source_lines=len(lines),
                 note_pairs=count,
                 tokens_verified=True,
             )
         )
     info["searchable_tables"] = details
+    info["table_assessments"] = [
+        dict(
+            page=r["page"],
+            uid=r["uid"],
+            caption=r["caption"],
+            outcome=r["kind"],
+            document=destinations[r["page"]],
+        )
+        for r in info.get("regions", [])
+        if r["kind"] != "figure image"
+    ] + [
+        dict(page=n, caption=text, outcome=reason)
+        for n, reason, text in info["review"]
+        if reason in ("Unresolved table candidate", "Unresolved ruled grid")
+    ]
     info["table_note_links"] = sum(item["note_pairs"] for item in details)
-    return extra
