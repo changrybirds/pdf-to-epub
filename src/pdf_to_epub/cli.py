@@ -12,6 +12,7 @@ import pymupdf as pdf
 from .book import build
 from .model import analyze, apply_corrections, digest, load_pages
 from .quality import measure, report
+from .review import visual
 
 
 def check(path):
@@ -54,7 +55,7 @@ def output(doc, pages, profile, info, path, previous=None, validate=True):
         local[1].write_text(
             json.dumps(info, indent=2, ensure_ascii=False), encoding="utf8"
         )
-        local[2].write_text(report(info), encoding="utf8")
+        local[2].write_text(report(info) + visual(doc, local[0], info), encoding="utf8")
         written = []
         try:
             for src, dst in zip(local, targets):

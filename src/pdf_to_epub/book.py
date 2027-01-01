@@ -7,11 +7,13 @@ from xml.etree import ElementTree as ET
 
 import pymupdf as pdf
 
+from .layout import enrich, roman, toc_name
 from .links import link_pages, note_links
 from .model import analyze, metadata
 from .navigation import nested_links, plain, printed_sections
 from .quality import coverage, validate_links
 from .render import events, render
+from .review import audit
 
 CSS = """body{line-height:1.42;margin:4%}p{margin:0;text-indent:1.1em}
 h1,h2{text-align:center;margin:1.4em 0 .8em;font-weight:normal}
@@ -19,7 +21,7 @@ h1{font-size:1.55em}h2{font-size:1.14em}
 h1+p,h2+p,.line{text-indent:0}.line{margin:.35em 0}
 .entry{padding-left:1em;text-indent:-1em;margin:.25em 0}
 .quote{margin:.5em 5%;font-size:.93em}
-img{display:block;max-width:100%;height:auto;margin:1em auto}"""
+table{border-collapse:collapse;max-width:100%}td,th{padding:.25em;border:1px solid currentColor}img{display:block;max-width:100%;height:auto;margin:1em auto}"""
 
 
 def xhtml(title, body):
@@ -27,12 +29,16 @@ def xhtml(title, body):
 
 
 def build(doc, pages, profile, info, path):
+    info["pages"] = len(pages)
     layout, words = analyze(pages, profile)
     info.update(
         layout=layout, review=[], removed_lines=0, merged_headings=0, dehyphenated=0
     )
     info["line_break_rules"] = profile.get("line_breaks", {})
     meta = metadata(doc, pages, profile)
+    enrich(meta, pages, layout)
+    if not meta.get("title"):
+        info["fallback_title"] = path.stem
     meta["title"] = meta.get("title", "").strip() or path.stem
     info["metadata"] = meta
     edition = profile if "contents" in profile else {}
@@ -47,7 +53,11 @@ def build(doc, pages, profile, info, path):
     if not edition and not any(p.label for p in pages) and offset is not None:
         for p in pages:
             p.label = (
-                str(p.number - offset) if p.number > offset else f"front-{p.number}"
+                str(p.number - offset)
+                if p.number > offset
+                else roman(p.number)
+                if layout["roman_folios"]
+                else f"front-{p.number}"
             )
     info["page_mapping"] = (
         "profile"
@@ -69,7 +79,18 @@ def build(doc, pages, profile, info, path):
                 if size >= layout["body_size"] * 1.45 and y < pages[n - 1].height * 0.45
             ]
             if titles and n > 1 and len(titles) <= 4:
-                toc[n] = " ".join(titles)
+                toc[n] = toc_name(rows, " ".join(titles), layout["body_size"])
+    if not edition and layout["document_type"] == "thesis" and not doc.get_toc():
+        for n, rows in allrows.items():
+            if rows and plain(rows[0][3]).casefold() in (
+                "abstract",
+                "acknowledgments",
+                "acknowledgements",
+                "bibliography",
+                "references",
+                "contents",
+            ):
+                toc[n] = plain(rows[0][3])
     if any(not rows for rows in allrows.values()):
         info["omitted_pages"] = [n for n, rows in allrows.items() if not rows]
     for n in layout["sparse_pages"]:
@@ -87,6 +108,9 @@ def build(doc, pages, profile, info, path):
     ):
         files["cover.png"] = doc[0].get_pixmap(matrix=pdf.Matrix(2, 2)).tobytes("png")
         info["cover"] = "source image"
+    elif not edition and layout["document_type"] == "thesis":
+        files["cover.png"] = doc[0].get_pixmap(matrix=pdf.Matrix(2, 2)).tobytes("png")
+        info["cover"] = "rendered title page"
     elif edition and len(doc) >= 3:
         files["cover.png"] = doc[2].get_pixmap(matrix=pdf.Matrix(2, 2)).tobytes("png")
         info["cover"] = "rendered title page"
@@ -141,7 +165,7 @@ def build(doc, pages, profile, info, path):
                 f"Printed contents mismatch: {set(actual) ^ set(expected)}"
             )
         info["printed_contents_verified"] = True
-    info.update(version="0.3.0", subheadings=sections)
+    info.update(version="0.4.0", subheadings=sections)
     rules = info.pop("line_break_rules")
     if len(info.get("line_breaks", [])) != len(rules):
         raise ValueError("A line break correction was missing or ambiguous")
@@ -155,6 +179,12 @@ def build(doc, pages, profile, info, path):
         info,
     )
     note_links(files, spine, info)
+    if layout["line_spacing"] > 1.55 * layout["body_size"] and not edition:
+        from .links import continue_across_notes
+
+        for key in spine:
+            files[key] = continue_across_notes(files[key])
+    audit(files, spine, info, allrows)
     info["letter_balance"] = coverage(files, spine, " ".join(source))
     pages = "".join(
         f'<li><a href="s{a}.xhtml#p{n}">{esc(l)}</a></li>' for a, n, l in labels
@@ -179,6 +209,13 @@ def build(doc, pages, profile, info, path):
         for k, tag in [("publisher", "publisher"), ("year", "date")]
         if k in meta
     )
+    if layout["document_type"] == "thesis":
+        extra += "<dc:type>Thesis</dc:type>"
+        for k in ("institution", "department", "degree", "adviser"):
+            if meta.get(k):
+                extra += (
+                    f"<dc:description>{k.title()} – {esc(meta[k])}</dc:description>"
+                )
     if "isbn" in meta:
         extra += f"<dc:identifier>urn:isbn:{esc(meta['isbn'])}</dc:identifier>"
     lang = esc(meta.get("language", "en"))

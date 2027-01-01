@@ -24,7 +24,7 @@ class Line:
 
     @property
     def size(self):
-        return max(s[1] for s in self.spans)
+        return max((s[1] for s in self.spans if s[0].strip()), default=0)
 
 
 @dataclass
@@ -151,6 +151,9 @@ def analyze(pages, profile):
         ),
         sparse_pages=sparse,
     )
+    from .layout import infer
+
+    infer(pages, layout)
     return layout, words
 
 

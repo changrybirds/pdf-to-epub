@@ -10,3 +10,11 @@ Use the installed pdf-to-epub CLI. For an editable checkout see README.md. Prese
 3. Inspect PDF and EPUB samples from opening, middle and end. Verify nested titles and actual link destinations, page offsets, note callouts and returns, figure order and any omitted pages. Look for running text misclassified as headings or headers. Examine flagged hyphenations in context. A passing validator and equal letter totals do not prove fidelity.
 4. Apply high-confidence source-backed repairs to private fingerprinted profiles. Keep ambiguous wording unchanged. For a recurring extraction defect prefer a general code fix with a synthetic regression test. Rebuild under a fresh name, check differences against the original and report any unresolved risks.
 5. Return the EPUB and HTML review with a short comparison, validation findings and limitations. Do not replace the reader's imported copy or publish changes without authorization.
+
+## Blind tests and regressions
+
+Set PDF_TO_EPUB_PROFILES to a new empty directory and pass --no-cache on both inspect and convert for a blind run. Do not provide a profile or corrections. Confirm generic, cache_hit false and corrections zero in the JSON report. Preserve the baseline, use --compare and distinguish testing on a known document from a held-out evaluation.
+
+Read the classification, title page, dominant spacing, indentation and Roman folios against the source. Check heading candidates against the actual hierarchy, including numbered subsections. Check dotted contents destinations, reference entries with hanging indents, recovered markers and gaps in the numbered notes. Check any unlinked symbol notes manually.
+
+Inspect the side-by-side examples and at least one chart and table when available. A grouped image preserves appearance at the expense of searchable labels. Look for clipped edges, detached notes, repeated labels or missing paths. Check any unexpectedly large changes in paragraph count, links, heading density, pagination, notes or text. Compare automation changes against the same PDFs and settings on the previous revision. Use synthetic fixtures in public tests and report any unresolved regressions. Review HTML embeds private book excerpts and must stay local.

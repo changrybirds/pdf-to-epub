@@ -40,6 +40,16 @@ The renderer reconstructs paragraphs, joins multiline headings and dehyphenates 
 
 The converter reads PDF title and author metadata, looks for an ISBN and selected publication statements, and can render an image-based first page as the cover. Layout and metadata rules are heuristic. Expect manual work on scans with OCR errors, columns, formulas, vector graphics, tables, inconsistent page labels and repeated note numbering. Text can be omitted or merged in error. Compare against the original before citing.
 
+## Layout analysis and review
+
+The analyzer estimates line spacing and indentation from running text, separates hanging reference entries and identifies recurring heading styles. A noisy font-size distribution disables aggressive heading and diagram inference. Document classification distinguishes theses, journal articles, edited volumes, textbooks and general books or documents using front matter. When metadata is sparse, the converter looks for the title and thesis details on the opening page.
+
+The renderer combines chapter labels and multiline titles, recognizes decimal subsections, parses dotted contents entries and infers Roman preliminaries from multiple matching folios. It can recover ordinary-text note callouts when punctuation, a unique marker and a small same-page note agree. Check recovered matches and numbering gaps in the review.
+
+For a single captioned figure or table the converter examines drawing paths, text boxes and raster artwork. Simple ruled grids with consistent extraction become HTML tables. Complex tables and charts can become high-resolution images. This trades searchable labels for a preserved layout. Multiple captions, graphics without captions, OCR-heavy pages and ambiguous regions can require manual review. A rendered table has no accessible cell structure.
+
+The self-contained review HTML includes selected PDF pages and a simplified preview of the corresponding EPUB blocks. Keep it private. The diagnostics report suspected paragraph splits, note gaps, heading coverage and grouped regions. Each is a heuristic. For a profile-free test set PDF_TO_EPUB_PROFILES to an empty directory, omit --profile and --corrections, and pass --no-cache. Compare revisions using the same inputs and settings.
+
 ## Private profiles and corrections
 
 The default state directory is `~/.pdf-to-epub`. Override with `PDF_TO_EPUB_HOME`. Cached JSON contains extracted book text. Use `--no-cache` to bypass reads and writes. To reset the cache, remove only the relevant hash-named file under the cache directory. The source digest and PyMuPDF version identify cached extraction. Corrections run after cache loading.

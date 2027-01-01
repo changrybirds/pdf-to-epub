@@ -107,3 +107,25 @@ def link_pages(files, spine, labels, toc, info):
         if part:
             files[key] = re.sub(r'(<p class="\w+">)(.*?)</p>', entry, files[key])
     info["page_links"] = counts
+
+
+def continue_across_notes(body):
+    """Keep a sentence together when linked notes interrupt a PDF page turn."""
+    rows = body.splitlines()
+    out = []
+    for row in rows:
+        if re.match(r'<p class="body"><span [^>]+/>[a-z]', row):
+            i = len(out) - 1
+            while i >= 0 and out[i].startswith("<aside "):
+                i -= 1
+            if (
+                i >= 0
+                and i < len(out) - 1
+                and out[i].startswith('<p class="body">')
+                and re.search(r"[a-z,–-]</p>$", out[i])
+            ):
+                sep = "" if out[i].endswith("-</p>") else " "
+                out[i] = out[i][:-4] + sep + row[len('<p class="body">') :]
+                continue
+        out.append(row)
+    return "\n".join(out)

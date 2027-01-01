@@ -2,6 +2,8 @@ import re
 
 import pymupdf as pdf
 
+from .graphics import regions
+from .layout import BIB, CHAPTER, LEADER, numbered_depth, recover_marker
 from .model import formatted, margin_key
 from .navigation import detect, plain
 
@@ -9,7 +11,21 @@ from .navigation import detect, plain
 def events(doc, p, profile, files, layout, info, source):
     n = p.number
     rows = []
+    graphic = (
+        regions(doc[n - 1], p, info, files)
+        if not profile and not layout["noisy_styles"]
+        else []
+    )
+    for rect, markup in graphic:
+        rows.append((rect.y0, rect.x0, 0, markup))
     for line in p.lines:
+        if any(
+            rect.contains(pdf.Rect(line.box).tl + (1, line.size * 0.45))
+            for rect, _ in graphic
+        ):
+            if line.text:
+                info["graphic_text_lines"] = info.get("graphic_text_lines", 0) + 1
+            continue
         x, y, _, _ = line.box
         html = formatted(line, profile)
         text = plain(html)
@@ -35,7 +51,7 @@ def events(doc, p, profile, files, layout, info, source):
     for j, box in enumerate(p.images):
         page = doc[n - 1]
         rect = pdf.Rect(box) & page.rect
-        if rect.is_empty:
+        if rect.is_empty or any(abs(r & rect) > 0.95 * abs(rect) for r, _ in graphic):
             continue
         name = f"fig{n}-{j}.png"
         files[name] = page.get_pixmap(matrix=pdf.Matrix(3, 3), clip=rect).tobytes("png")
@@ -102,7 +118,11 @@ def merge_titles(rows, body, info):
             if (
                 c >= 1.2 * body
                 and 0 < y - a <= 2.1 * max(size, c)
-                and (abs(size - c) < 1 or plain(old).isdigit())
+                and (
+                    abs(size - c) < 1
+                    or plain(old).isdigit()
+                    or CHAPTER.match(plain(old))
+                )
             ):
                 result[-1] = (y, x, max(c, size), old + " " + t)
                 info["merged_headings"] += 1
@@ -131,6 +151,9 @@ def render(
         "contents",
         "list of figures",
     )
+    bibliography = bool(BIB.fullmatch(parent.strip()))
+    if bibliography:
+        info["bibliography_page"] = start
     index = parent.strip().casefold() == "index"
     notes = parent.strip().casefold() in ("notes", "endnotes", "end notes")
     out = []
@@ -167,6 +190,8 @@ def render(
             if profile
             else layout["margins"][n % 2] or min(r[1] for r in rows)
         )
+        if not profile:
+            recover_marker(rows, n, info, page.height)
         if listing and not profile:
             joined = []
             for y, x, size, t in rows:
@@ -177,11 +202,17 @@ def render(
                 ):
                     joined[-1][3] += " · " + t
                 else:
+                    if LEADER.search(plain(t)):
+                        t = re.sub(r"(?:[.·]\s*){3,}|…+\s*", "· ", plain(t))
+                        from html import escape
+
+                        t = escape(t)
+                        info["dotted_entries"] = info.get("dotted_entries", 0) + 1
                     joined.append([y, x, size, t])
             rows = joined
         depths = detect(rows, n, page.width, profile, bookmarks, parent)
         for i, (y, x, size, t) in enumerate(rows):
-            entry = index or (profile and n >= profile["references"])
+            entry = bibliography or index or (profile and n >= profile["references"])
             line = listing or (profile and n < profile["preface"])
             heading = (
                 (
@@ -202,6 +233,39 @@ def render(
                     t,
                 )
             depth = depths.get(i)
+            if (
+                not profile
+                and size <= body
+                and "<sup>" in t
+                and (n, plain(t).casefold()) not in bookmarks
+            ):
+                depth = None
+            if (
+                not profile
+                and n > 1
+                and not line
+                and not entry
+                and not (n == start and plain(t).casefold() == parent.casefold())
+            ):
+                if (
+                    round(size, 1) in layout["heading_sizes"]
+                    and len(plain(t)) < 150
+                    and len(plain(t).split()) < 24
+                    and y > page.height * 0.08
+                    and not (
+                        len(plain(t).split()) > 5
+                        and sum(len(w) == 1 for w in plain(t).split())
+                        > len(plain(t).split()) * 0.45
+                    )
+                    and not plain(t).isdigit()
+                ):
+                    depth = numbered_depth(plain(t))
+            if not profile and n == start and plain(t).casefold() == parent.casefold():
+                depth = None
+                heading = heading or size > body * 1.1
+            if not profile and n == 1 and layout["document_type"] == "thesis":
+                depth = None
+                line = True
             heading = heading or depth
             newkind = (
                 "entry"
@@ -249,7 +313,10 @@ def render(
             )
             if newkind == "quote" and indent > layout["indent"] + 6:
                 new = True
-            if prev and prev[0] == n and y - prev[1] > size * 1.6:
+            threshold = size * 1.6
+            if not profile and abs(size - body) < 0.5:
+                threshold = max(threshold, 1.35 * layout["line_spacing"])
+            if prev and prev[0] == n and y - prev[1] > threshold:
                 new = True
             if (
                 newkind in ("note", "endnote")

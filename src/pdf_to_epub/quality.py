@@ -16,7 +16,18 @@ def measure(path):
         ]
         tags = Counter(e.tag.split("}")[-1] for d in docs for e in d.iter())
         text = " ".join("".join(e.itertext()) for d in docs for e in d.find("{*}body"))
+        paras = [
+            "".join(p.itertext()).strip()
+            for doc in docs
+            for p in doc.findall('.//{*}p[@class="body"]')
+        ]
+        splits = sum(
+            bool(re.search(r"[a-z,]$", a) and re.match(r"[a-z]", b))
+            for a, b in zip(paras, paras[1:])
+        )
         return dict(
+            body_paragraphs=len(paras),
+            suspected_splits=splits,
             text_sha256=hashlib.sha256("".join(text.split()).encode()).hexdigest(),
             words=len(text.split()),
             headings=tags["h1"],
@@ -71,9 +82,32 @@ def report(info):
     out = [
         '<!doctype html><meta charset="utf-8"><title>Conversion review</title><style>body{font:17px/1.55 system-ui;max-width:55rem;margin:3em auto;padding:0 2em}pre{white-space:pre-wrap;overflow-wrap:anywhere}td,th{padding:.45em;text-align:left;border-bottom:1px solid #999}</style>',
         f"<h1>{escape(info['metadata']['title'])}</h1>",
-        "<p>PDF page numbers below are physical positions. Letter counts compare totals after filtering and corrections. They cannot verify reading order or transcription accuracy.</p>",
+        "<p>PDF page numbers below are physical positions. Letter counts compare totals after filtering and corrections. Text rendered inside graphic regions is excluded. They cannot verify reading order or transcription accuracy.</p>",
     ]
+    if info.get("previous"):
+        out.append(
+            "<h2>Before and after</h2><table><tr><th>Measure</th><th>Previous</th><th>Current</th></tr>"
+        )
+        for key in (
+            "body_paragraphs",
+            "suspected_splits",
+            "images",
+            "links",
+            "replacement_chars",
+            "words",
+        ):
+            out.append(
+                f"<tr><td>{key.replace('_', ' ').title()}</td><td>{info['previous'][key]:,}</td><td>{info['metrics'][key]:,}</td></tr>"
+            )
+        out.append(
+            "</table><p>Suspected splits count body paragraph pairs ending in a lowercase letter or comma and starting in lowercase. A lower count alone cannot rule out merged paragraphs. Figures and tables captured as images can reduce searchable word counts.</p>"
+        )
     for key in (
+        "diagnostics",
+        "regions",
+        "graphic_text_lines",
+        "recovered_markers",
+        "dotted_entries",
         "same_text_ignoring_whitespace",
         "metadata",
         "page_mapping",
